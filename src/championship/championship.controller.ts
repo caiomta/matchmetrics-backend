@@ -41,8 +41,28 @@ import {
   deleteChampionshipParamsSchema,
 } from './championship.schema'
 import { Request } from 'express'
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+  ApiSecurity,
+  ApiTags,
+} from '@nestjs/swagger'
 import { AdminOnly, Public } from 'src/auth/auth.decorator'
+import {
+  ChampionshipDetailResponseDto,
+  ChampionshipListResponseDto,
+  ChampionshipMatchesResponseDto,
+  CreateChampionshipBodyDto,
+  UpdateChampionshipBodyDto,
+} from './championship.swagger'
+import { ErrorResponseDto, NoDataSuccessResponseDto } from 'src/swagger/common.swagger'
+import { ACCESS_TOKEN_SECURITY_NAME, REFRESH_TOKEN_SECURITY_NAME } from 'src/swagger/swagger.config'
 
+@ApiTags('Championships')
 @Controller('championships')
 export class ChampionshipController {
   constructor(private readonly championshipsService: ChampionshipService) {}
@@ -51,6 +71,48 @@ export class ChampionshipController {
   @Get()
   @UsePipes(new ZodValidationPipe(getChampionshipsQuerySchema))
   @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth(ACCESS_TOKEN_SECURITY_NAME)
+  @ApiSecurity(REFRESH_TOKEN_SECURITY_NAME)
+  @ApiOperation({
+    summary: 'List championships with optional filters (Public)',
+    description:
+      'Authentication headers are optional, unless the `favorited` query parameter is provided (`E006` if unauthenticated).',
+  })
+  @ApiQuery({ name: 'search', required: false, type: String, description: 'Filter by name' })
+  @ApiQuery({ name: 'year', required: false, type: Number, description: 'Filter by season year' })
+  @ApiQuery({
+    name: 'regionSlug',
+    required: false,
+    type: String,
+    description: 'Filter by region slug',
+  })
+  @ApiQuery({
+    name: 'favorited',
+    required: false,
+    enum: ['true', 'false'],
+    description: 'Requires authentication',
+  })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    type: Number,
+    description: 'Page number (10 items per page)',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Championships fetched successfully',
+    type: ChampionshipListResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Validation error (E002)',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Parameter favorited requires authentication (E006)',
+    type: ErrorResponseDto,
+  })
   async getAllChampionships(
     @Req() request: Request,
     @Query() query: GetChampionshipsQuery
@@ -68,6 +130,23 @@ export class ChampionshipController {
   @Get('/:slug')
   @UsePipes(new ZodValidationPipe(getChampionshipBySlugParamsSchema))
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Get a championship by slug (Public)' })
+  @ApiParam({ name: 'slug', type: String, example: 'brasileirao-2025' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Championship fetched successfully',
+    type: ChampionshipDetailResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Validation error (E002)',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Championship not found (E010)',
+    type: ErrorResponseDto,
+  })
   async getChampionshipBySlug(
     @Param() params: GetChampionshipBySlugParams
   ): Promise<SuccessResponseBody<ChampionshipWithRegion>> {
@@ -79,6 +158,49 @@ export class ChampionshipController {
   @Public()
   @Get('/:slug/matches')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'List matches in a championship (Public)' })
+  @ApiParam({ name: 'slug', type: String, example: 'brasileirao-2025' })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    type: String,
+    description: 'Filter by home or away team name',
+  })
+  @ApiQuery({
+    name: 'minDate',
+    required: false,
+    type: String,
+    format: 'date-time',
+    description: 'Minimum match date',
+  })
+  @ApiQuery({
+    name: 'maxDate',
+    required: false,
+    type: String,
+    format: 'date-time',
+    description: 'Maximum match date',
+  })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    type: Number,
+    description: 'Page number (10 items per page)',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Matches fetched successfully',
+    type: ChampionshipMatchesResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Validation error (E002)',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Championship not found (E010)',
+    type: ErrorResponseDto,
+  })
   async getChampionshipMatches(
     @Param(new ZodValidationPipe(getChampionshipMatchesParamsSchema))
     params: GetChampionshipMatchesParams,
@@ -94,6 +216,35 @@ export class ChampionshipController {
   @Post()
   @UsePipes(new ZodValidationPipe(createChampionshipSchema))
   @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth(ACCESS_TOKEN_SECURITY_NAME)
+  @ApiSecurity(REFRESH_TOKEN_SECURITY_NAME)
+  @ApiOperation({ summary: 'Create a new championship (Admin only)' })
+  @ApiBody({ type: CreateChampionshipBodyDto })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    description: 'Championship created successfully',
+    type: NoDataSuccessResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Validation error (E002)',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Role unauthorized (E004)',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Region not found (E012)',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Championship slug already in use (E011)',
+    type: ErrorResponseDto,
+  })
   async createChampionship(
     @Body() body: CreateChampionshipBody
   ): Promise<NoDataSuccessResponseBody> {
@@ -106,6 +257,36 @@ export class ChampionshipController {
   @AdminOnly()
   @Put(':slug')
   @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth(ACCESS_TOKEN_SECURITY_NAME)
+  @ApiSecurity(REFRESH_TOKEN_SECURITY_NAME)
+  @ApiOperation({ summary: 'Update a championship by slug (Admin only)' })
+  @ApiParam({ name: 'slug', type: String, example: 'brasileirao-2025' })
+  @ApiBody({ type: UpdateChampionshipBodyDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Championship updated successfully',
+    type: NoDataSuccessResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Validation error (E002)',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Role unauthorized (E004)',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Championship not found (E010) or region not found (E012)',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Championship slug already in use (E011)',
+    type: ErrorResponseDto,
+  })
   async updateChampionship(
     @Param(new ZodValidationPipe(updateChampionshipParamsSchema)) params: UpdateChampionshipParams,
     @Body(new ZodValidationPipe(updateChampionshipSchema)) body: UpdateChampionshipBody
@@ -122,6 +303,30 @@ export class ChampionshipController {
   @Delete(':slug')
   @UsePipes(new ZodValidationPipe(deleteChampionshipParamsSchema))
   @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth(ACCESS_TOKEN_SECURITY_NAME)
+  @ApiSecurity(REFRESH_TOKEN_SECURITY_NAME)
+  @ApiOperation({ summary: 'Delete a championship by slug (Admin only)' })
+  @ApiParam({ name: 'slug', type: String, example: 'brasileirao-2025' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Championship deleted successfully',
+    type: NoDataSuccessResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Validation error (E002)',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Role unauthorized (E004)',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Championship not found (E010)',
+    type: ErrorResponseDto,
+  })
   async deleteChampionship(
     @Param() params: DeleteChampionshipParams
   ): Promise<NoDataSuccessResponseBody> {

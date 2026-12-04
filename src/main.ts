@@ -4,6 +4,7 @@ import { AuthGuard } from './auth/auth.guard'
 import { SessionService } from './auth/session/session.service'
 import { EnvService } from './env/env.service'
 import ExceptionFilter from './exception-filter/exception.filter'
+import { setupSwagger } from './swagger/swagger.config'
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule)
@@ -18,6 +19,8 @@ async function bootstrap() {
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Refresh-Token'],
     exposedHeaders: ['Authorization', 'X-Refresh-Token'],
   })
+
+  setupSwagger(app)
 
   await app.listen(envService.port)
 }
